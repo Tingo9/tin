@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.pyo
+*.log
+.DS_Store
+/tmp/
+/result/
+*_result*.json
+test_*.json
+packer_v2.py
+packer_v3.py
+container_packer.py

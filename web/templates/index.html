@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>集装箱装柜优化</title>
+<style>
+  :root { --bg: #f5f5f7; --card: #fff; --text: #1d1d1f; --sub: #86868b; --accent: #0071e3; --border: #d2d2d7; --ok: #34c759; --warn: #ff9500; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family: -apple-system, 'SF Pro Display', 'Segoe UI', sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
+  .container { max-width:1100px; margin:0 auto; padding:32px 20px; }
+  h1 { font-size:28px; font-weight:600; margin-bottom:4px; }
+  .subtitle { color:var(--sub); font-size:14px; margin-bottom:24px; }
+  .card { background:var(--card); border-radius:12px; padding:24px; margin-bottom:20px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
+  .card h2 { font-size:18px; font-weight:600; margin-bottom:16px; }
+  .row { display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; margin-bottom:8px; }
+  .field { display:flex; flex-direction:column; gap:4px; }
+  .field label { font-size:12px; color:var(--sub); font-weight:500; text-transform:uppercase; letter-spacing:.5px; }
+  .field input, .field select { padding:8px 12px; border:1px solid var(--border); border-radius:8px; font-size:14px; outline:none; width:100%; min-width:80px; }
+  .field input:focus, .field select:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(0,113,227,.15); }
+  .cargo-table { width:100%; border-collapse:collapse; }
+  .cargo-table th { font-size:12px; color:var(--sub); font-weight:500; text-align:left; padding:8px 6px; border-bottom:1px solid var(--border); }
+  .cargo-table td { padding:6px; }
+  .cargo-table input { width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:6px; font-size:14px; outline:none; }
+  .cargo-table input:focus { border-color:var(--accent); }
+  .btn { padding:10px 20px; border-radius:8px; font-size:14px; font-weight:500; cursor:pointer; border:none; transition:all .15s; }
+  .btn-primary { background:var(--accent); color:#fff; }
+  .btn-primary:hover { background:#0077ed; }
+  .btn-secondary { background:var(--bg); color:var(--text); border:1px solid var(--border); }
+  .btn-secondary:hover { background:#e8e8ed; }
+  .btn-danger { background:none; color:#ff3b30; border:1px solid #ff3b30; padding:6px 10px; font-size:12px; }
+  .btn-danger:hover { background:#fff0ef; }
+  .btn-sm { padding:6px 12px; font-size:12px; }
+  .actions { display:flex; gap:8px; margin-top:12px; }
+  #results { display:none; }
+  .stat-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px,1fr)); gap:12px; margin-bottom:16px; }
+  .stat { text-align:center; padding:16px 12px; background:var(--bg); border-radius:10px; }
+  .stat .value { font-size:24px; font-weight:700; }
+  .stat .value.ok { color:var(--ok); }
+  .stat .value.warn { color:var(--warn); }
+  .stat .label { font-size:12px; color:var(--sub); margin-top:2px; }
+  .layer-list { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .layer-tag { background:var(--bg); padding:6px 12px; border-radius:8px; font-size:13px; }
+  .layer-tag strong { font-weight:600; }
+  .slot-table { width:100%; border-collapse:collapse; font-size:13px; margin-top:12px; max-height:400px; overflow-y:auto; display:block; }
+  .slot-table thead { position:sticky; top:0; }
+  .slot-table th { background:var(--bg); padding:8px 6px; text-align:left; font-size:12px; color:var(--sub); }
+  .slot-table td { padding:6px; border-bottom:1px solid var(--border); }
+  .slot-table tbody { display:block; max-height:360px; overflow-y:auto; }
+  .slot-table tr { display:table; width:100%; table-layout:fixed; }
+  .loading { display:none; text-align:center; padding:40px; }
+  .loading .spinner { width:32px; height:32px; border:3px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; margin:0 auto 12px; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>集装箱装柜优化</h1>
+  <p class="subtitle">Wall-Building + 行布局优化 · 目标 40GP ≥ 55m³ / 40HQ ≥ 65m³</p>
+
+  <!-- 输入区 -->
+  <div class="card">
+    <h2>货物清单</h2>
+    <div class="row" style="margin-bottom:16px">
+      <div class="field"><label>箱型</label>
+        <select id="containerType"><option value="40GP">40GP (67.6m³)</option><option value="40HQ">40HQ (76.0m³)</option></select>
+      </div>
+    </div>
+    <div style="overflow-x:auto">
+    <table class="cargo-table" id="cargoTable">
+      <thead><tr>
+        <th style="width:16%">名称</th><th style="width:14%">长 (mm)</th><th style="width:14%">宽 (mm)</th><th style="width:14%">高 (mm)</th><th style="width:14%">重量 (kg)</th><th style="width:14%">件数</th><th style="width:10%"></th>
+      </tr></thead>
+      <tbody id="cargoBody"></tbody>
+    </table>
+    </div>
+    <div class="actions">
+      <button class="btn btn-secondary btn-sm" onclick="addRow()">+ 添加货物</button>
+      <button class="btn btn-primary btn-sm" onclick="addSample()">填入示例数据</button>
+      <button class="btn btn-primary" onclick="calculate()" style="margin-left:auto">开始计算</button>
+    </div>
+  </div>
+
+  <!-- 加载 -->
+  <div class="loading card" id="loading">
+    <div class="spinner"></div>
+    <p>正在计算最优装柜方案...</p>
+  </div>
+
+  <!-- 结果区 -->
+  <div class="card" id="results">
+    <h2>计算结果</h2>
+    <div class="stat-grid" id="statGrid"></div>
+    <h3 style="font-size:16px;font-weight:600;margin-top:20px">分层详情</h3>
+    <div class="layer-list" id="layerList"></div>
+    <div style="margin-top:16px">
+      <h3 style="font-size:16px;font-weight:600;margin-bottom:8px">放置明细 (前 30 件)</h3>
+      <table class="slot-table">
+        <thead><tr><th>名称</th><th>X</th><th>Y</th><th>Z</th><th>尺寸</th><th>旋转</th></tr></thead>
+        <tbody id="slotBody"></tbody>
+      </table>
+    </div>
+    <div class="actions" style="margin-top:16px">
+      <button class="btn btn-secondary btn-sm" onclick="exportCSV()">导出 CSV</button>
+    </div>
+  </div>
+
+  <div id="errorCard" class="card" style="display:none;border:1px solid #ff3b30">
+    <p style="color:#ff3b30" id="errorMsg"></p>
+  </div>
+</div>
+
+<script>
+let lastResult = null;
+
+function addRow(name='', l='', w='', h='', wt='', qty='') {
+  const tbody = document.getElementById('cargoBody');
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td><input value="${name}" placeholder="货品名"></td>
+    <td><input type="number" value="${l}" placeholder="mm" min="1"></td>
+    <td><input type="number" value="${w}" placeholder="mm" min="1"></td>
+    <td><input type="number" value="${h}" placeholder="mm" min="1"></td>
+    <td><input type="number" value="${wt}" placeholder="kg" min="0" step="0.1"></td>
+    <td><input type="number" value="${qty}" placeholder="件" min="1"></td>
+    <td><button class="btn btn-danger" onclick="this.closest('tr').remove()">删除</button></td>
+  `;
+  tbody.appendChild(tr);
+}
+
+function addSample() {
+  const samples = [
+    ['大托盘A', 1200, 1000, 1200, 500, 18],
+    ['大托盘B', 1100, 1000, 1150, 480, 12],
+    ['中箱A', 800, 600, 900, 180, 22],
+    ['中箱B', 750, 550, 850, 160, 16],
+    ['小箱A', 600, 400, 500, 60, 30],
+    ['长件A', 2000, 500, 400, 120, 12],
+    ['扁件A', 1500, 1000, 300, 90, 8],
+  ];
+  document.getElementById('cargoBody').innerHTML = '';
+  samples.forEach(s => addRow(...s));
+}
+
+function getCargoData() {
+  const rows = document.querySelectorAll('#cargoBody tr');
+  const cargo = [];
+  for (const row of rows) {
+    const inputs = row.querySelectorAll('input');
+    const name = inputs[0].value || '未命名';
+    const l = parseInt(inputs[1].value) || 0;
+    const w = parseInt(inputs[2].value) || 0;
+    const h = parseInt(inputs[3].value) || 0;
+    const wt = parseFloat(inputs[4].value) || 0;
+    const qty = parseInt(inputs[5].value) || 0;
+    if (l > 0 && w > 0 && h > 0 && qty > 0) {
+      cargo.push({name, length:l, width:w, height:h, weight:wt, quantity:qty});
+    }
+  }
+  return cargo;
+}
+
+async function calculate() {
+  const cargo = getCargoData();
+  if (cargo.length === 0) { alert('请至少填入一种货物'); return; }
+
+  document.getElementById('loading').style.display = 'block';
+  document.getElementById('results').style.display = 'none';
+  document.getElementById('errorCard').style.display = 'none';
+
+  try {
+    const resp = await fetch('/api/pack', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        container: document.getElementById('containerType').value,
+        cargo: cargo
+      })
+    });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || '计算失败');
+
+    lastResult = data;
+    showResults(data);
+  } catch (e) {
+    document.getElementById('errorCard').style.display = 'block';
+    document.getElementById('errorMsg').textContent = e.message;
+  } finally {
+    document.getElementById('loading').style.display = 'none';
+  }
+}
+
+function showResults(data) {
+  document.getElementById('results').style.display = 'block';
+
+  const totalVol = data.total_items > 0 ? (data.placed_vol / data.placed_items * data.total_items).toFixed(1) : '0';
+  const statusClass = data.target_ok ? 'ok' : 'warn';
+  const statusText = data.target_ok ? '达标' : '未达标';
+  const target = data.container === '40GP' ? 55 : 65;
+
+  document.getElementById('statGrid').innerHTML = `
+    <div class="stat"><div class="value">${data.container}</div><div class="label">箱型</div></div>
+    <div class="stat"><div class="value">${data.placed_vol} m³</div><div class="label">装货量</div></div>
+    <div class="stat"><div class="value ${statusClass}">${data.utilization}%</div><div class="label">利用率 (目标≥${target}m³)</div></div>
+    <div class="stat"><div class="value">${data.placed_items}/${data.total_items}</div><div class="label">装入/总件数</div></div>
+    <div class="stat"><div class="value">${data.rot_pct}%</div><div class="label">旋转率</div></div>
+  `;
+
+  const layers = data.layers || {};
+  document.getElementById('layerList').innerHTML = Object.entries(layers).sort((a,b)=>parseInt(a[0])-parseInt(b[0]))
+    .map(([z,info]) => `<span class="layer-tag"><strong>z=${z}mm</strong>: ${info.n}件 ${info.vol.toFixed(2)}m³ [${info.zr[0]}-${info.zr[1]}mm]</span>`).join('');
+
+  const slots = data.slots || [];
+  document.getElementById('slotBody').innerHTML = slots.slice(0,30).map(s =>
+    `<tr><td>${s.name}</td><td>${s.x}</td><td>${s.y}</td><td>${s.z}</td><td>${s.lx}×${s.ly}×${s.lz}</td><td>${s.rot?'是':'否'}</td></tr>`
+  ).join('') + (slots.length > 30 ? `<tr><td colspan="6" style="color:var(--sub)">... 共 ${slots.length} 件</td></tr>` : '');
+}
+
+async function exportCSV() {
+  if (!lastResult || !lastResult.slots) return;
+  const resp = await fetch('/api/export', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({slots: lastResult.slots})
+  });
+  const blob = await resp.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'container_result.csv'; a.click();
+}
+
+// 初始化 3 行
+for (let i=0;i<3;i++) addRow();
+</script>
+</body>
+</html>

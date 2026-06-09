@@ -1,0 +1,5 @@
+{
+  "cargo": [
+    {"name": "标准箱", "length": 500, "width": 400, "height": 300, "weight": 20, "quantity": 1200}
+  ]
+}
